@@ -1,7 +1,22 @@
 /* Abas ==================================================================== */
 
+// Clique em uma aba
 function switchTab(tabId) {
-  const button = event.currentTarget;
+  activateTab(tabId, () => {
+    // Voltar ao começo do conteúdo se a barra de abas já estiver presa no topo
+    const contentTop = document.querySelector('.hero').offsetHeight;
+    if (window.scrollY > contentTop) window.scrollTo(0, contentTop);
+  });
+
+  // Guardar a aba no endereço, para recarregar ou compartilhar a página nela
+  try { history.replaceState(null, '', `#${tabId}`); } catch { /* endereço não editável aqui */ }
+}
+
+// Mostra a aba, leva a página ao ponto certo dela e só então refaz o índice
+function activateTab(tabId, goToPlace) {
+  const panel = document.getElementById(tabId);
+  const index = [...document.querySelectorAll('.tab-content')].indexOf(panel);
+  const button = document.querySelectorAll('.tab-button')[index];
 
   // Remover active de todas as abas e conteúdos
   document.querySelectorAll('.tab-button').forEach(btn => {
@@ -13,16 +28,13 @@ function switchTab(tabId) {
   // Adicionar active na aba e conteúdo selecionados
   button.classList.add('active');
   button.setAttribute('aria-current', 'true');
-  document.getElementById(tabId).classList.add('active');
+  panel.classList.add('active');
 
   // No celular, trazer a aba escolhida para dentro da faixa
   const strip = button.parentElement;
   strip.scrollLeft = button.offsetLeft - strip.offsetLeft - (strip.clientWidth - button.offsetWidth) / 2;
 
-  // Voltar ao começo do conteúdo se a barra de abas já estiver presa no topo
-  const contentTop = document.querySelector('.hero').offsetHeight;
-  if (window.scrollY > contentTop) window.scrollTo(0, contentTop);
-
+  goToPlace();
   toggleJump(false);
   buildToc();
 }
@@ -52,16 +64,17 @@ function switchTab(tabId) {
 /* Índice da aba ativa, a partir dos títulos: ao lado do texto no computador,
    em uma lista que abre sob as abas em telas menores ====================== */
 
+const HEADINGS = ':is(h2, h3, h4.severity)';
 let tocEntries = [];
 
-function buildToc() {
-  const headings = document.querySelectorAll('.tab-content.active :is(h2, h3, h4.severity)');
-  tocEntries = [];
+// Endereço fixo para cada título, também nas abas que ainda não foram abertas
+document.querySelectorAll('.tab-content').forEach(panel => {
+  panel.querySelectorAll(HEADINGS).forEach((heading, i) => { heading.id ||= `${panel.id}-${i + 1}`; });
+});
 
-  headings.forEach((heading, i) => {
-    heading.id = heading.id || `${heading.closest('.tab-content').id}-${i + 1}`;
-    tocEntries.push({ heading, links: [], group: null });
-  });
+function buildToc() {
+  tocEntries = [...document.querySelectorAll(`.tab-content.active ${HEADINGS}`)]
+    .map(heading => ({ heading, links: [], group: null }));
 
   document.querySelector('.toc').replaceChildren(buildList());
   document.querySelector('.jump-panel').replaceChildren(buildList());
@@ -177,7 +190,29 @@ function toggleJump(open) {
   });
 })();
 
+/* Endereço com #seção: abre a aba certa antes de ir até o título ========== */
+
+function openFromHash() {
+  const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  const panel = target?.closest('.tab-content');
+  if (!panel || panel.classList.contains('active')) return;
+
+  activateTab(panel.id, () => { if (target !== panel) target.scrollIntoView(); });
+  if (target === panel) return;
+
+  // As imagens da aba ainda podem empurrar o título; corrigir quando chegarem,
+  // a não ser que a pessoa já tenha rolado a página
+  const settled = window.scrollY;
+  if (document.readyState !== 'complete') {
+    window.addEventListener('load', () => {
+      if (Math.abs(window.scrollY - settled) < 2) target.scrollIntoView();
+    }, { once: true });
+  }
+}
+
 buildToc();
+openFromHash();
+window.addEventListener('hashchange', openFromHash);
 
 /* Mini-mapa com som =======================================================
    Um mini-mapa de jogo: o jogador fica no centro e três sons se revezam nas
